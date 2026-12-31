@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cloud">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyRush — Typing Speed Trainer</title>
+  <meta name="description" content="Improve your typing speed with focused sprints, arcade meteor defense, boss battles, and keystroke heatmap drills." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Scroll progress hairline (visible on scrollable views) -->
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+
+  <!-- Minimal functional icon sprite: ONLY used for icon-only utility buttons -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <defs>
+      <symbol id="i-volume-on" viewBox="0 0 24 24"><path d="M5 10v4h4l5 4V6l-5 4H5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M17.5 9a4 4 0 0 1 0 6M20 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></symbol>
+      <symbol id="i-volume-soft" viewBox="0 0 24 24"><path d="M5 10v4h4l5 4V6l-5 4H5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></symbol>
+      <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M5 10v4h4l5 4V6l-5 4H5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M18 9l4 6M22 9l-4 6" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M15 4v16" fill="none" stroke="currentColor" stroke-width="1.75"/></symbol>
+    </defs>
+  </svg>
+
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Minimal sticky topbar -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <nav class="mode-nav adaptive-pill" id="mode-nav" role="tablist" aria-label="Game modes" aria-expanded="false">
+        <span class="pill-ridge" aria-hidden="true"></span>
+        <span class="pill-hemi" aria-hidden="true"></span>
+        <span class="pill-gloss-main" aria-hidden="true"></span>
+        <span class="pill-gloss-sec" aria-hidden="true"></span>
+        <span class="pill-bottom-shadow" aria-hidden="true"></span>
+        <span class="pill-edge-glow" aria-hidden="true"></span>
+        <span class="nav-indicator" id="nav-indicator" aria-hidden="true"></span>
+
+        <div class="pill-collapsed-view" aria-hidden="true">
+          <span class="pill-active-label" id="pill-active-label">Home</span>
+        </div>
+
+        <div class="pill-expanded-row">
+          <button type="button" class="nav-tab active" data-mode="sprint" role="tab" aria-selected="true">Home</button>
+          <button type="button" class="nav-tab" data-mode="meteors" role="tab" aria-selected="false">Game</button>
+          <button type="button" class="nav-tab" data-mode="boss" role="tab" aria-selected="false">Boss Raid</button>
+          <button type="button" class="nav-tab" data-mode="dev" role="tab" aria-selected="false">Developer</button>
+          <button type="button" class="nav-tab" data-mode="lab" role="tab" aria-selected="false">Skill Lab</button>
+        </div>
+      </nav>
+
+      <div class="topbar-right">
+        <button type="button" class="icon-btn" id="btn-sound" aria-label="Cycle sound mode" title="Sound: Mechanical">
+          <svg class="icon" id="sound-icon-svg" aria-hidden="true"><use href="#i-volume-on"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-theme" aria-label="Cycle theme" title="Theme: Smoky White">
+          <svg class="icon" id="theme-icon-svg" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-open-sidebar" aria-label="Open settings sidebar" aria-expanded="false" aria-controls="settings-drawer" title="Sprint settings">
+          <svg class="icon" aria-hidden="true"><use href="#i-sidebar"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-stage">
+    <!-- ==================== SPRINT MODE ==================== -->
+    <section class="game-view active" id="view-sprint" aria-label="Sprint Race">
+      <!-- Clean typographic metric row: one dominant number -->
+      <div class="stats-row" aria-live="polite">
+        <div class="stat-primary">
+          <span class="stat-big tabular" id="sprint-wpm">0</span>
+          <span class="stat-unit">WPM</span>
+        </div>
+        <div class="stat-minor-group">
+          <div class="stat-minor">
+            <span class="stat-val tabular warn" id="sprint-timer">30</span>
+            <span class="stat-key" id="sprint-timer-label">sec</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular" id="sprint-acc">100%</span>
+            <span class="stat-key">acc</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular good" id="sprint-combo">x1 <small>(0)</small></span>
+            <span class="stat-key">combo</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular" id="sprint-score">0</span>
+            <span class="stat-key">score</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Borderless calm typing canvas -->
+      <div class="typing-stage" id="sprint-stage" tabindex="0">
+        <!-- Minimal hairline ghost race strip -->
+        <div class="race-strip" id="race-track-card">
+          <div class="race-lane">
+            <span class="lane-tag you">You</span>
+            <div class="lane-track">
+              <div class="lane-fill you-fill" id="lane-you-fill" style="width: 0%"></div>
+              <span class="lane-dot you-dot" id="lane-you-runner" style="left: 0%"></span>
+            </div>
+            <span class="lane-rate tabular" id="lane-you-wpm">0</span>
+          </div>
+          <div class="race-lane" id="race-rival-lane">
+            <span class="lane-tag rival" id="lane-rival-name">55 WPM</span>
+            <div class="lane-track">
+              <div class="lane-fill rival-fill" id="lane-rival-fill" style="width: 0%"></div>
+              <span class="lane-dot rival-dot" id="lane-rival-runner" style="left: 0%"></span>
+            </div>
+            <span class="lane-rate tabular" id="lane-rival-wpm">55</span>
+          </div>
+        </div>
+
+        <div class="words-viewport" id="words-viewport">
+          <div class="caret" id="sprint-caret" aria-hidden="true"></div>
+          <div class="words-flow" id="words-flow"></div>
+        </div>
+
+        <p class="stage-hint" id="sprint-focus-hint">Start typing to begin</p>
+
+        <input
+          type="text"
+          id="sprint-input"
+          class="hidden-input"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="Typing input"
+        />
+        <div class="xp-float-layer" id="sprint-xp-layer" aria-hidden="true"></div>
+      </div>
+
+      <div class="guide-kb-wrapper hidden" id="sprint-kb-wrapper">
+        <div id="sprint-keyboard" class="kb-container"></div>
+      </div>
+
+      <div class="stage-actions focus-dim">
+        <button type="button" class="btn btn-secondary" id="btn-sprint-restart">
+          Restart <kbd>Tab</kbd>
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-sprint-newtext">
+          Shuffle text
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== METEORS MODE ==================== -->
+    <section class="game-view" id="view-meteors" aria-label="Falling Meteors">
+      <div class="config-bar" role="group" aria-label="Meteor settings">
+        <div class="config-group" id="meteor-diff-group">
+          <button type="button" class="opt-btn" data-mdiff="chill">Chill</button>
+          <button type="button" class="opt-btn active" data-mdiff="normal">Normal</button>
+          <button type="button" class="opt-btn" data-mdiff="hyper">Hyper</button>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="config-group" id="meteor-pool-group">
+          <button type="button" class="opt-btn active" data-mpool="common">Words</button>
+          <button type="button" class="opt-btn" data-mpool="code">Code</button>
+          <button type="button" class="opt-btn" data-mpool="weak">Weak Keys</button>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="legend-row">
+          <span class="legend-dot gold">2x XP</span>
+          <span class="legend-dot ice">Slow</span>
+          <span class="legend-dot heal">+1 Shield</span>
+        </div>
+      </div>
+
+      <div class="stats-row" aria-live="polite">
+        <div class="stat-primary">
+          <span class="stat-big tabular" id="meteor-score">0</span>
+          <span class="stat-unit">PTS</span>
+        </div>
+        <div class="stat-minor-group">
+          <div class="stat-minor">
+            <span class="stat-val tabular accent" id="meteor-wave">1</span>
+            <span class="stat-key">wave</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular" id="meteor-wpm">0</span>
+            <span class="stat-key">wpm</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular good" id="meteor-streak">0</span>
+            <span class="stat-key">streak</span>
+          </div>
+          <div class="stat-minor">
+            <span class="pips-row" id="meteor-lives" aria-label="Shields remaining"></span>
+            <span class="stat-key">shields</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="meteor-arena" id="meteor-arena">
+        <svg class="laser-svg" id="meteor-laser-svg" aria-hidden="true">
+          <line id="meteor-laser-line" x1="0" y1="0" x2="0" y2="0" class="laser-beam hidden" />
+        </svg>
+        <div class="meteor-layer" id="meteor-layer"></div>
+        <div class="freeze-overlay hidden" id="meteor-freeze-overlay" aria-hidden="true"></div>
+        <div class="shield-line" aria-hidden="true">
+          <span class="turret-tri"></span>
+        </div>
+
+        <div class="arena-overlay" id="meteor-overlay">
+          <div class="overlay-inner">
+            <h2>Fire Key</h2>
+            <p>Don't Loos Your Focus otherwise you will Loss Nothing 😏</p>
+            <button type="button" class="btn btn-primary" id="btn-meteor-start">Start game🔫</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <input
+          type="text"
+          id="meteor-input"
+          class="text-input"
+          placeholder="Type a falling word..."
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="Meteor word input"
+          disabled
+        />
+        <button type="button" class="btn btn-secondary" id="btn-meteor-stop">End run</button>
+      </div>
+    </section>
+
+    <!-- ==================== BOSS RAID MODE ==================== -->
+    <section class="game-view" id="view-boss" aria-label="Boss Raid">
+      <div class="config-bar">
+        <div class="config-group" id="boss-select-group" role="group" aria-label="Select boss"></div>
+      </div>
+
+      <div class="boss-layout">
+        <div class="boss-bars">
+          <div class="fighter" id="boss-card">
+            <div class="fighter-head">
+              <div>
+                <span class="fighter-name" id="boss-name">Syntax Slime</span>
+                <span class="fighter-tier" id="boss-tier">Tier 1</span>
+              </div>
+              <span class="fighter-hp tabular" id="boss-hp-text">220 / 220</span>
+            </div>
+            <div class="track" role="progressbar" aria-label="Boss health">
+              <div class="track-fill bad-fill" id="boss-hp-fill" style="width: 100%"></div>
+            </div>
+            <div class="fighter-sub">
+              <span>Attack charge</span>
+              <div class="charge-track">
+                <div class="charge-fill" id="boss-charge-fill" style="width: 0%"></div>
+              </div>
+            </div>
+            <div class="dmg-float-layer" id="boss-dmg-layer" aria-hidden="true"></div>
+          </div>
+
+          <div class="fighter" id="player-card">
+            <div class="fighter-head">
+              <div>
+                <span class="fighter-name">You</span>
+                <span class="fighter-combo tabular" id="boss-combo-badge">x1</span>
+              </div>
+              <span class="fighter-hp tabular" id="player-hp-text">100 / 100</span>
+            </div>
+            <div class="track" role="progressbar" aria-label="Player health">
+              <div class="track-fill good-fill" id="player-hp-fill" style="width: 100%"></div>
+            </div>
+            <div class="fighter-sub">
+              <span class="tabular">Power: <strong id="boss-wpm">0 WPM</strong></span>
+              <span>Streak 3+ deals critical damage</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="boss-prompt" id="boss-spell-box">
+          <div class="boss-phrase" id="boss-word-display">
+            <span class="prompt-idle">Select a boss and press Fight to begin</span>
+          </div>
+          <div class="boss-next" id="boss-next-preview"></div>
+        </div>
+
+        <div class="input-row">
+          <input
+            type="text"
+            id="boss-input"
+            class="text-input"
+            placeholder="Press Fight to begin..."
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            aria-label="Boss phrase input"
+            disabled
+          />
+          <button type="button" class="btn btn-primary" id="btn-boss-start">
+            <span id="boss-start-label">Fight</span>
+          </button>
+        </div>
+
+        <div class="boss-log" id="boss-log" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SKILL LAB MODE ==================== -->
+    <section class="game-view" id="view-lab" aria-label="Skill Lab">
+      <div class="lab-summary scroll-reveal">
+        <div class="lab-stat primary">
+          <span class="lab-val tabular accent" id="lab-best-wpm">0</span>
+          <span class="lab-lbl">Best WPM</span>
+        </div>
+        <div class="lab-stat">
+          <span class="lab-val tabular" id="lab-avg-wpm">0</span>
+          <span class="lab-lbl">Avg WPM</span>
+        </div>
+        <div class="lab-stat">
+          <span class="lab-val tabular" id="lab-avg-acc">0%</span>
+          <span class="lab-lbl">Accuracy</span>
+        </div>
+        <div class="lab-stat">
+          <span class="lab-val tabular" id="lab-total-words">0</span>
+          <span class="lab-lbl">Words</span>
+        </div>
+        <div class="lab-stat">
+          <span class="lab-val tabular" id="lab-total-runs">0</span>
+          <span class="lab-lbl">Runs</span>
+        </div>
+      </div>
+
+      <div class="lab-split scroll-reveal">
+        <section class="lab-section">
+          <div class="section-head">
+            <h2>Daily goal</h2>
+            <span class="section-meta tabular" id="lab-daily-text">0 / 250 words</span>
+          </div>
+          <div class="track" role="progressbar" aria-label="Daily word goal">
+            <div class="track-fill accent-fill" id="lab-daily-fill" style="width: 0%"></div>
+          </div>
+          <p class="section-note">Keep your <strong id="lab-streak-inline">0-day streak</strong> going for +150 bonus XP.</p>
+        </section>
+
+        <section class="lab-section">
+          <div class="section-head">
+            <h2>Weak keys</h2>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lab-drill">Practice drill</button>
+          </div>
+          <div class="weak-keys-list" id="lab-weak-keys">
+            <span class="muted">Finish a sprint to see your slowest or error-prone keys.</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="lab-section hairline-top scroll-reveal">
+        <div class="section-head">
+          <div>
+            <h2>Keyboard heatmap</h2>
+            <p class="section-note">Per-key accuracy and speed across your typed runs.</p>
+          </div>
+          <div class="legend-row">
+            <span class="legend-dot fast">Fast</span>
+            <span class="legend-dot ok">Steady</span>
+            <span class="legend-dot slow">Slow</span>
+            <span class="legend-dot miss">Misses</span>
+          </div>
+        </div>
+        <div id="lab-keyboard" class="kb-container"></div>
+      </section>
+
+      <section class="lab-section hairline-top scroll-reveal">
+        <div class="section-head">
+          <h2>Achievements</h2>
+          <span class="section-meta tabular" id="lab-ach-count">0 / 12</span>
+        </div>
+        <div class="ach-grid" id="lab-achievements"></div>
+      </section>
+
+      <section class="lab-section hairline-top scroll-reveal">
+        <div class="section-head">
+          <h2>Recent runs</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-data">
+            <span id="reset-label">Reset stats</span>
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mode</th>
+                <th>WPM</th>
+                <th>Acc</th>
+                <th>Result</th>
+                <th>XP</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody id="lab-history-body">
+              <tr><td colspan="6" class="empty-cell">No runs recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== DEVELOPER MODE ==================== -->
+    <section class="game-view" id="view-dev" aria-label="Developer Language Typing">
+      <div class="dev-controls">
+        <div class="dev-dropdown" id="dev-lang-dropdown">
+          <button type="button" class="rival-trigger dev-dd-trigger" id="dev-lang-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span id="dev-lang-trigger-text">Language: JavaScript</span>
+            <span class="rival-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="rival-menu dev-dd-menu" id="dev-lang-menu" role="listbox" aria-label="Choose programming language"></div>
+        </div>
+
+        <div class="dev-dropdown" id="dev-time-dropdown">
+          <button type="button" class="rival-trigger dev-dd-trigger" id="dev-time-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span id="dev-time-trigger-text">Time: 30s</span>
+            <span class="rival-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="rival-menu dev-dd-menu" id="dev-time-menu" role="listbox" aria-label="Choose duration">
+            <button type="button" class="rival-option active" role="option" data-dev-time="30" aria-selected="true">30s</button>
+            <button type="button" class="rival-option" role="option" data-dev-time="60" aria-selected="false">60s</button>
+            <button type="button" class="rival-option" role="option" data-dev-time="120" aria-selected="false">120s</button>
+          </div>
+        </div>
+
+        <span class="sep" aria-hidden="true"></span>
+
+        <div class="config-group" id="dev-style-group" role="group" aria-label="Practice style">
+          <button type="button" class="opt-btn active" data-dev-style="tokens">Syntax Keys</button>
+          <button type="button" class="opt-btn" data-dev-style="snippets">Real Code</button>
+        </div>
+      </div>
+
+      <div class="stats-row" aria-live="polite">
+        <div class="stat-primary">
+          <span class="stat-big tabular" id="dev-wpm">0</span>
+          <span class="stat-unit">WPM</span>
+        </div>
+        <div class="stat-minor-group">
+          <div class="stat-minor">
+            <span class="stat-val tabular warn" id="dev-timer">30</span>
+            <span class="stat-key">sec</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular" id="dev-acc">100%</span>
+            <span class="stat-key">acc</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular good" id="dev-combo">x1 <small>(0)</small></span>
+            <span class="stat-key">combo</span>
+          </div>
+          <div class="stat-minor">
+            <span class="stat-val tabular" id="dev-errors">0</span>
+            <span class="stat-key">errors</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="typing-stage" id="dev-stage" tabindex="0">
+        <div class="dev-symbols-strip">
+          <span class="dev-sym-label" id="dev-lang-label">JavaScript keys</span>
+          <div class="dev-symbols-list" id="dev-symbols-list"></div>
+        </div>
+
+        <div class="words-viewport" id="dev-viewport">
+          <div class="caret" id="dev-caret" aria-hidden="true"></div>
+          <div class="words-flow" id="dev-words-flow"></div>
+        </div>
+
+        <p class="stage-hint" id="dev-focus-hint">Start typing code to begin</p>
+
+        <input
+          type="text"
+          id="dev-input"
+          class="hidden-input"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="Developer typing input"
+        />
+      </div>
+
+      <div class="stage-actions">
+        <button type="button" class="btn btn-secondary" id="btn-dev-restart">
+          Restart <kbd>Tab</kbd>
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-dev-shuffle">
+          Shuffle code
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Results Modal -->
+  <div class="modal-backdrop hidden" id="results-modal" role="dialog" aria-modal="true" aria-labelledby="res-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="pb-label hidden" id="res-pb-badge">Personal best</span>
+          <h2 id="res-title">Run complete</h2>
+          <p class="modal-sub" id="res-subtitle">Sprint · 30s · Words</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-results" aria-label="Close results">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+
+      <div class="res-rail">
+        <div class="res-stat primary">
+          <span class="res-val tabular" id="res-kpi1-val">0</span>
+          <span class="res-lbl" id="res-kpi1-label">WPM</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-val tabular" id="res-kpi2-val">100%</span>
+          <span class="res-lbl" id="res-kpi2-label">Accuracy</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-val tabular" id="res-kpi3-val">0%</span>
+          <span class="res-lbl" id="res-kpi3-label">Consistency</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-val tabular good" id="res-kpi4-val">+0</span>
+          <span class="res-lbl" id="res-kpi4-label">XP</span>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="results-chart"></canvas>
+      </div>
+
+      <div class="res-meta tabular" id="res-meta-row"></div>
+
+      <div class="res-focus-row">
+        <span class="muted">Focus keys:</span>
+        <div class="weak-keys-inline" id="res-weak-keys"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="btn-res-retry">Play again</button>
+        <button type="button" class="btn btn-secondary" id="btn-res-practice">Practice weak keys</button>
+        <button type="button" class="btn btn-ghost" id="btn-res-lab">Skill Lab</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Settings Sidebar Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+  <aside class="settings-drawer" id="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <h2 id="drawer-title">Sprint Settings</h2>
+        <p class="drawer-sub">Customize your typing test</p>
+      </div>
+      <button type="button" class="icon-btn" id="btn-close-sidebar" aria-label="Close settings sidebar">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-section">
+        <span class="drawer-label">Profile</span>
+        <button type="button" class="profile-btn drawer-profile-btn" id="btn-open-profile" aria-label="View level and Skill Lab">
+          <span class="profile-top">
+            <span class="profile-label" id="hud-rank">Key Cadet</span>
+            <span class="profile-lvl tabular">Lv <span id="hud-level">1</span> · <span id="hud-streak-num">0</span>d</span>
+          </span>
+          <span class="xp-line" role="progressbar" aria-label="Level progress">
+            <span class="xp-fill" id="hud-xp-fill" style="width: 0%"></span>
+          </span>
+        </button>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-label">Mode</span>
+        <div class="config-group" id="sprint-submode-group">
+          <button type="button" class="opt-btn active" data-sprint-type="time">Time</button>
+          <button type="button" class="opt-btn" data-sprint-type="words">Words</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-label">Duration / Words</span>
+        <div class="config-group" id="sprint-amount-group">
+          <button type="button" class="opt-btn" data-amount="15">15s</button>
+          <button type="button" class="opt-btn active" data-amount="30">30s</button>
+          <button type="button" class="opt-btn" data-amount="60">60s</button>
+          <button type="button" class="opt-btn" data-amount="120">120s</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-label">Text Pool</span>
+        <div class="config-group" id="sprint-pool-group">
+          <button type="button" class="opt-btn active" data-pool="common">Words</button>
+          <button type="button" class="opt-btn" data-pool="quotes">Quotes</button>
+          <button type="button" class="opt-btn" data-pool="code">Code</button>
+          <button type="button" class="opt-btn" data-pool="numbers">123#</button>
+          <button type="button" class="opt-btn" data-pool="weak" id="btn-pool-weak" title="Targets your slowest and missed keys">Weak Keys</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-label" id="rival-label">Ghost Racer</span>
+        <div class="rival-dropdown" id="rival-dropdown">
+          <button
+            type="button"
+            class="rival-trigger"
+            id="rival-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-labelledby="rival-label rival-trigger-text"
+          >
+            <span id="rival-trigger-text">vs 55 WPM</span>
+            <span class="rival-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="rival-menu" id="rival-menu" role="listbox" aria-labelledby="rival-label">
+            <button type="button" class="rival-option" role="option" data-value="pb" aria-selected="false">vs PB Ghost</button>
+            <button type="button" class="rival-option" role="option" data-value="35" aria-selected="false">vs 35 WPM</button>
+            <button type="button" class="rival-option active" role="option" data-value="55" aria-selected="true">vs 55 WPM</button>
+            <button type="button" class="rival-option" role="option" data-value="80" aria-selected="false">vs 80 WPM</button>
+            <button type="button" class="rival-option" role="option" data-value="110" aria-selected="false">vs 110 WPM</button>
+            <button type="button" class="rival-option" role="option" data-value="off" aria-selected="false">No Ghost</button>
+          </div>
+          <!-- Hidden synced select keeps existing logic clean -->
+          <select id="sprint-rival-select" class="sr-only" tabindex="-1" aria-hidden="true">
+            <option value="pb">vs PB Ghost</option>
+            <option value="35">vs 35 WPM</option>
+            <option value="55" selected>vs 55 WPM</option>
+            <option value="80">vs 80 WPM</option>
+            <option value="110">vs 110 WPM</option>
+            <option value="off">No Ghost</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-label">Keyboard Guide</span>
+        <button type="button" class="opt-btn drawer-full-btn" id="btn-toggle-kb" aria-pressed="false">Guide</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Minimal Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/keyboard.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
