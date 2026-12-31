@@ -1972,8 +1972,10 @@
 
   // ==================== EVENT WIRING ====================
   function bindEvents() {
-    // 3D Adaptive collapsing nav pill (PillBase behavior)
+    // 3D Adaptive collapsing nav pill (hover on desktop, tap toggle on mobile/touch)
     const modeNav = $('mode-nav');
+    const pillCollapsedView = modeNav ? modeNav.querySelector('.pill-collapsed-view') : null;
+    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     let pillCollapseTimer = null;
 
     function expandNavPill() {
@@ -1998,19 +2000,34 @@
     }
 
     if (modeNav) {
-      modeNav.addEventListener('mouseenter', expandNavPill);
-      modeNav.addEventListener('mouseleave', () => collapseNavPill(100));
-      modeNav.addEventListener('focusin', expandNavPill);
-      modeNav.addEventListener('focusout', (e) => {
-        if (!modeNav.contains(e.relatedTarget)) collapseNavPill(250);
-      });
-      // Touch / click when collapsed expands open
+      if (canHover) {
+        // Desktop: smooth hover open / close
+        modeNav.addEventListener('mouseenter', expandNavPill);
+        modeNav.addEventListener('mouseleave', () => collapseNavPill(100));
+        modeNav.addEventListener('focusin', expandNavPill);
+        modeNav.addEventListener('focusout', (e) => {
+          if (!modeNav.contains(e.relatedTarget)) collapseNavPill(250);
+        });
+      }
+
+      // Mobile & desktop fallback: tap the collapsed active pill (e.g. "Home") to open all tabs
+      if (pillCollapsedView) {
+        pillCollapsedView.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!modeNav.classList.contains('expanded')) {
+            expandNavPill();
+          }
+        });
+      }
+
       modeNav.addEventListener('click', (e) => {
         if (!modeNav.classList.contains('expanded') && !e.target.closest('.nav-tab')) {
+          e.stopPropagation();
           expandNavPill();
         }
       });
-      // Close if user clicks elsewhere on page
+
+      // Tap / click outside collapses the pill cleanly
       document.addEventListener('click', (e) => {
         if (modeNav.classList.contains('expanded') && !modeNav.contains(e.target)) {
           collapseNavPill(0);
@@ -2019,7 +2036,13 @@
     }
 
     document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        // Ignore accidental tap if pill is still collapsed
+        if (modeNav && !modeNav.classList.contains('expanded')) {
+          e.stopPropagation();
+          expandNavPill();
+          return;
+        }
         const targetMode = btn.dataset.mode;
         if (modeNav) {
           modeNav.classList.add('is-transitioning');

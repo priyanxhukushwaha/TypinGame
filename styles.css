@@ -413,13 +413,16 @@ body.is-typing-focus .focus-dim:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10;
-  pointer-events: none;
+  z-index: 12;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
   transition: opacity 200ms ease, transform 240ms var(--ease);
 }
 
 .mode-nav.adaptive-pill.expanded .pill-collapsed-view {
   opacity: 0;
+  pointer-events: none;
   transform: scale(0.92);
 }
 
@@ -2917,19 +2920,39 @@ body.is-typing-focus .focus-dim:hover {
     padding: 16px 16px 56px;
   }
   .mode-nav.adaptive-pill {
-    order: 3;
+    width: 126px;
     height: 48px;
+    padding: 5px;
+    touch-action: manipulation;
+  }
+  .mode-nav.adaptive-pill .pill-collapsed-view {
+    inset: 5px;
   }
   .mode-nav.adaptive-pill.expanded {
+    order: 3;
     width: 100%;
+    height: auto;
+    min-height: 52px;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .mode-nav.adaptive-pill.expanded::-webkit-scrollbar {
+    display: none;
   }
   .pill-expanded-row {
-    padding: 0 10px;
+    justify-content: flex-start;
+    width: max-content;
+    min-width: 100%;
+    gap: 6px;
+    padding: 2px 4px;
   }
   .nav-tab {
-    padding: 8px 8px;
-    font-size: 0.78rem;
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 0.81rem;
+    touch-action: manipulation;
   }
   .stat-big {
     font-size: 2.4rem;
