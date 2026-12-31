@@ -1994,6 +1994,10 @@
         if (!modeNav) return;
         modeNav.classList.remove('expanded');
         modeNav.setAttribute('aria-expanded', 'false');
+        // Always reset horizontal scroll so the collapsed active pill stays perfectly centered
+        modeNav.scrollLeft = 0;
+        const row = modeNav.querySelector('.pill-expanded-row');
+        if (row) row.scrollLeft = 0;
       };
       if (delayMs > 0) pillCollapseTimer = setTimeout(run, delayMs);
       else run();
