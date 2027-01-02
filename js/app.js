@@ -462,6 +462,16 @@
     }
   }
 
+  // Mobile-safe character comparison (prevents Android Gboard auto-capitalization false errors)
+  function sprintCharsMatch(a, b) {
+    if (a == null || b == null) return false;
+    return sprint.pool === 'code' ? a === b : a.toLowerCase() === b.toLowerCase();
+  }
+
+  function sprintWordsMatch(a, b) {
+    return sprint.pool === 'code' ? a === b : a.toLowerCase() === b.toLowerCase();
+  }
+
   function updateSprintWordDOM(wi) {
     const flow = $('words-flow');
     const wEl = flow.children[wi];
@@ -471,7 +481,7 @@
     const val = isCurrent ? sprint.typed : (sprint.wordResults[wi] || '');
 
     wEl.className = 'word' + (isCurrent ? ' active-word' : '');
-    if (!isCurrent && val !== target) wEl.classList.add('error-word');
+    if (!isCurrent && !sprintWordsMatch(val, target)) wEl.classList.add('error-word');
 
     wEl.innerHTML = '';
     for (let i = 0; i < target.length; i++) {
@@ -479,7 +489,7 @@
       sp.className = 'ch';
       sp.textContent = target[i];
       if (i < val.length) {
-        sp.classList.add(val[i] === target[i] ? 'correct' : 'wrong');
+        sp.classList.add(sprintCharsMatch(val[i], target[i]) ? 'correct' : 'wrong');
       }
       wEl.appendChild(sp);
     }
@@ -685,6 +695,7 @@
     sprint.words = generateSprintWords();
     sprint.wordIndex = 0;
     sprint.typed = '';
+    sprint.wordStart = 0;
     sprint.wordResults = [];
     sprint.started = false;
     sprint.finished = false;
@@ -711,7 +722,13 @@
 
   function focusSprint() {
     const input = $('sprint-input');
-    if (input) input.focus({ preventScroll: true });
+    if (input) {
+      input.focus({ preventScroll: true });
+      try {
+        const len = input.value.length;
+        input.setSelectionRange(len, len);
+      } catch {}
+    }
   }
 
   function handleSprintInput(e) {
@@ -719,13 +736,35 @@
     if (!sprint.started) startSprintTimer();
 
     const input = $('sprint-input');
-    let val = input.value;
+    const fullVal = input.value.replace(/\u00a0/g, ' ');
+
+    // Non-destructive buffer: never clear input.value mid-run on Space so Android Gboard
+    // does not flush stale composition characters into the next word.
+    if (fullVal.length < (sprint.wordStart || 0)) {
+      sprint.wordStart = fullVal.length;
+      sprint.typed = '';
+      updateSprintWordDOM(sprint.wordIndex);
+      updateSprintCaret();
+      return;
+    }
+
+    // Skip any accidental leading spaces so the word never shifts off by 1 character
+    while ((sprint.wordStart || 0) < fullVal.length && fullVal[sprint.wordStart || 0] === ' ') {
+      sprint.wordStart = (sprint.wordStart || 0) + 1;
+    }
+
+    const val = fullVal.slice(sprint.wordStart || 0);
+    const prev = sprint.typed;
+
+    // Ignore no-op IME composition events from mobile keyboards (Gboard/Samsung)
+    if (val === prev) return;
+
     const now = performance.now();
     const latency = now - sprint.lastKeyTime;
     sprint.lastKeyTime = now;
 
     // Backspace handling
-    if (val.length < sprint.typed.length) {
+    if (val.length < prev.length) {
       sprint.typed = val;
       updateSprintWordDOM(sprint.wordIndex);
       updateSprintCaret();
@@ -734,17 +773,19 @@
 
     const target = sprint.words[sprint.wordIndex] || '';
 
-    // Space submits current word
-    if (val.endsWith(' ')) {
-      const submitted = val.trimEnd();
+    // Space anywhere in slice submits the word before the space (handles mobile burst commits)
+    const spaceIdx = val.indexOf(' ');
+    if (spaceIdx !== -1) {
+      const submitted = val.slice(0, spaceIdx);
       if (submitted.length === 0) {
-        input.value = '';
+        sprint.wordStart = (sprint.wordStart || 0) + 1;
+        sprint.typed = '';
         return;
       }
       SFX.click(true);
       if (sprintKbCtrl) sprintKbCtrl.flashKey(' ');
 
-      const isPerfect = submitted === target;
+      const isPerfect = sprintWordsMatch(submitted, target);
       sprint.wordResults[sprint.wordIndex] = submitted;
       sprint.totalChars++;
       if (isPerfect) {
@@ -759,7 +800,6 @@
         sprint.streak = 0;
         SFX.playMistakeVoice(sprint.errorCount);
         if (sprint.errorCount > ERROR_STOP_LIMIT) {
-          input.value = '';
           finishSprint({ abortedByErrors: true });
           return;
         }
@@ -767,8 +807,8 @@
 
       updateSprintWordDOM(sprint.wordIndex);
       sprint.wordIndex++;
+      sprint.wordStart = (sprint.wordStart || 0) + spaceIdx + 1;
       sprint.typed = '';
-      input.value = '';
 
       if (sprint.type === 'time' && sprint.wordIndex >= sprint.words.length - 15) {
         const extra = generateSprintWords().slice(0, 40);
@@ -794,46 +834,64 @@
         return;
       }
 
+      // If mobile IME committed trailing characters after the space in the same event, keep them synced
+      const remainder = fullVal.slice(sprint.wordStart);
+      if (remainder && !remainder.includes(' ')) {
+        sprint.typed = remainder;
+      }
+
       updateSprintWordDOM(sprint.wordIndex);
       updateSprintCaret();
       updateSprintHUD();
       return;
     }
 
-    // Normal character typed
-    const ch = val[val.length - 1];
-    const pos = val.length - 1;
-    const expected = target[pos];
-    sprint.totalChars++;
-    if (sprintKbCtrl) sprintKbCtrl.flashKey(ch);
+    // Handle one or more newly inserted characters (mobile autocorrect/glide-safe)
+    const startPos = val.length > prev.length && val.slice(0, prev.length).toLowerCase() === prev.toLowerCase()
+      ? prev.length
+      : Math.max(0, val.length - 1);
 
-    if (expected && ch === expected) {
-      sprint.correctChars++;
-      sprint.streak++;
-      if (sprint.streak > sprint.maxStreak) sprint.maxStreak = sprint.streak;
-      sprint.score += comboMultiplier(sprint.streak);
-      SFX.click(false);
-      Store.recordKey(expected, true, latency);
-    } else {
-      sprint.errorCount++;
-      sprint.secErrors++;
-      sprint.streak = 0;
-      SFX.playMistakeVoice(sprint.errorCount);
-      const stage = $('sprint-stage');
-      stage.classList.remove('shake');
-      void stage.offsetWidth;
-      stage.classList.add('shake');
-      if (expected) {
-        Store.recordKey(expected, false, latency);
-        const ek = expected.toLowerCase();
-        sprint.runMissMap[ek] = (sprint.runMissMap[ek] || 0) + 1;
-      }
-      if (sprint.errorCount > ERROR_STOP_LIMIT) {
-        updateSprintWordDOM(sprint.wordIndex);
-        updateSprintHUD();
-        input.value = '';
-        finishSprint({ abortedByErrors: true });
-        return;
+    // If IME replaced an existing character with same length, just re-sync display without false error
+    if (val.length === prev.length) {
+      sprint.typed = val;
+      updateSprintWordDOM(sprint.wordIndex);
+      updateSprintCaret();
+      return;
+    }
+
+    for (let pos = startPos; pos < val.length; pos++) {
+      const ch = val[pos];
+      const expected = target[pos];
+      sprint.totalChars++;
+      if (sprintKbCtrl) sprintKbCtrl.flashKey(ch);
+
+      if (expected && sprintCharsMatch(ch, expected)) {
+        sprint.correctChars++;
+        sprint.streak++;
+        if (sprint.streak > sprint.maxStreak) sprint.maxStreak = sprint.streak;
+        sprint.score += comboMultiplier(sprint.streak);
+        SFX.click(false);
+        Store.recordKey(expected, true, latency);
+      } else {
+        sprint.errorCount++;
+        sprint.secErrors++;
+        sprint.streak = 0;
+        SFX.playMistakeVoice(sprint.errorCount);
+        const stage = $('sprint-stage');
+        stage.classList.remove('shake');
+        void stage.offsetWidth;
+        stage.classList.add('shake');
+        if (expected) {
+          Store.recordKey(expected, false, latency);
+          const ek = expected.toLowerCase();
+          sprint.runMissMap[ek] = (sprint.runMissMap[ek] || 0) + 1;
+        }
+        if (sprint.errorCount > ERROR_STOP_LIMIT) {
+          updateSprintWordDOM(sprint.wordIndex);
+          updateSprintHUD();
+          finishSprint({ abortedByErrors: true });
+          return;
+        }
       }
     }
 
@@ -842,7 +900,7 @@
     updateSprintCaret();
 
     // Auto-finish words mode on last word exact match
-    if (sprint.type === 'words' && sprint.wordIndex === sprint.words.length - 1 && val === target) {
+    if (sprint.type === 'words' && sprint.wordIndex === sprint.words.length - 1 && sprintWordsMatch(val, target)) {
       finishSprint();
       return;
     }
@@ -1072,6 +1130,7 @@
     inp.disabled = false;
     inp.value = '';
     meteor.prevInputLen = 0;
+    meteor.prevVal = '';
     inp.focus();
 
     spawnMeteor();
@@ -1132,10 +1191,14 @@
   function handleMeteorInput() {
     if (!meteor.running) return;
     const inp = $('meteor-input');
-    const val = inp.value.trim().toLowerCase();
+    const val = inp.value.replace(/\u00a0/g, ' ').trim().toLowerCase();
+
+    // Ignore no-op IME composition events on mobile keyboards
+    if (val === (meteor.prevVal || '')) return;
 
     if (!val) {
       meteor.prevInputLen = 0;
+      meteor.prevVal = '';
       if (meteor.lockedId !== null) {
         const prev = meteor.items.find((m) => m.id === meteor.lockedId);
         if (prev) {
@@ -1160,7 +1223,7 @@
     }
 
     if (!target) {
-      if (val.length >= (meteor.prevInputLen || 0)) {
+      if (val.length > (meteor.prevInputLen || 0)) {
         meteor.totalChars++;
         meteor.errorCount = (meteor.errorCount || 0) + 1;
         inp.classList.add('wrong-flash');
@@ -1168,11 +1231,13 @@
         SFX.playMistakeVoice(meteor.errorCount);
         if (meteor.errorCount > ERROR_STOP_LIMIT) {
           inp.value = '';
+          meteor.prevVal = '';
           stopMeteors(true, { abortedByErrors: true });
           return;
         }
       }
       meteor.prevInputLen = val.length;
+      meteor.prevVal = val;
       return;
     }
 
@@ -1184,6 +1249,7 @@
       fireBulletTracer(target);
     }
     meteor.prevInputLen = val.length;
+    meteor.prevVal = val;
     target.el.classList.add('locked');
     target.el.innerHTML = `<span class="typed">${target.word.slice(0, val.length)}</span><span class="pending">${target.word.slice(val.length)}</span>`;
 
@@ -1303,7 +1369,7 @@
     for (let i = 0; i < boss.phrase.length; i++) {
       const ch = boss.phrase[i];
       if (i < typed.length) {
-        html += `<span class="${typed[i] === ch ? 'correct' : 'wrong'}">${ch}</span>`;
+        html += `<span class="${typed[i].toLowerCase() === ch.toLowerCase() ? 'correct' : 'wrong'}">${ch}</span>`;
       } else {
         html += `<span class="pending">${ch}</span>`;
       }
@@ -1339,6 +1405,7 @@
     inp.disabled = false;
     inp.value = '';
     boss.prevInputLen = 0;
+    boss.prevVal = '';
     inp.placeholder = 'Type the phrase above to strike!';
     inp.focus();
 
@@ -1457,34 +1524,44 @@
     if (!boss.running) return;
     const b = DATA.bosses[boss.selectedIdx];
     const inp = $('boss-input');
-    const val = inp.value;
+    const val = inp.value.replace(/\u00a0/g, ' ');
+    const prevVal = boss.prevVal || '';
 
-    const lastIdx = val.length - 1;
-    const isAdding = val.length > (boss.prevInputLen || 0);
+    // Ignore no-op IME composition events from mobile keyboards
+    if (val === prevVal) return;
+
+    const isAdding = val.length > prevVal.length;
     boss.prevInputLen = val.length;
-    if (isAdding && lastIdx >= 0) {
-      const ch = val[lastIdx];
-      const expected = boss.phrase[lastIdx];
-      boss.totalChars++;
-      if (ch === expected) {
-        boss.correctChars++;
-        SFX.click(ch === ' ');
-        Store.recordKey(expected, true, 130);
-      } else {
-        boss.errorCount = (boss.errorCount || 0) + 1;
-        SFX.playMistakeVoice(boss.errorCount);
-        if (expected) Store.recordKey(expected, false, 150);
-        if (boss.errorCount > ERROR_STOP_LIMIT) {
-          inp.value = '';
-          finishBossBattle(false, { abortedByErrors: true });
-          return;
+    boss.prevVal = val;
+    if (isAdding) {
+      const startPos = val.slice(0, prevVal.length).toLowerCase() === prevVal.toLowerCase()
+        ? prevVal.length
+        : Math.max(0, val.length - 1);
+      for (let i = startPos; i < val.length; i++) {
+        const ch = val[i];
+        const expected = boss.phrase[i];
+        boss.totalChars++;
+        if (expected && ch.toLowerCase() === expected.toLowerCase()) {
+          boss.correctChars++;
+          SFX.click(ch === ' ');
+          Store.recordKey(expected, true, 130);
+        } else {
+          boss.errorCount = (boss.errorCount || 0) + 1;
+          SFX.playMistakeVoice(boss.errorCount);
+          if (expected) Store.recordKey(expected, false, 150);
+          if (boss.errorCount > ERROR_STOP_LIMIT) {
+            inp.value = '';
+            boss.prevVal = '';
+            finishBossBattle(false, { abortedByErrors: true });
+            return;
+          }
         }
       }
     }
 
     renderBossPhrase(val);
 
-    if (val === boss.phrase) {
+    if (val.toLowerCase() === boss.phrase.toLowerCase()) {
       boss.streak++;
       if (boss.streak > boss.maxStreak) boss.maxStreak = boss.streak;
       const elapsed = Math.max(1, (performance.now() - boss.startTime) / 1000);
@@ -1508,6 +1585,7 @@
       addBossLog(`${isCrit ? 'CRIT! ' : ''}You hit ${b.name} for ${dmg} dmg.`, isCrit ? 'crit' : '');
       inp.value = '';
       boss.prevInputLen = 0;
+      boss.prevVal = '';
       boss.phrase = boss.nextPhrase;
       boss.nextPhrase = pick(b.phrases);
       renderBossPhrase('');
@@ -1869,6 +1947,7 @@
     dev.words = generateDevWords(90);
     dev.wordIndex = 0;
     dev.typed = '';
+    dev.wordStart = 0;
     dev.wordResults = [];
     dev.started = false;
     dev.finished = false;
@@ -1891,7 +1970,13 @@
 
   function focusDev() {
     const inp = $('dev-input');
-    if (inp) inp.focus({ preventScroll: true });
+    if (inp) {
+      inp.focus({ preventScroll: true });
+      try {
+        const len = inp.value.length;
+        inp.setSelectionRange(len, len);
+      } catch {}
+    }
   }
 
   function handleDevInput() {
@@ -1899,12 +1984,33 @@
     if (!dev.started) startDevTimer();
 
     const inp = $('dev-input');
-    const val = inp.value;
+    const fullVal = inp.value.replace(/\u00a0/g, ' ');
+
+    // Non-destructive buffer: never clear input.value mid-run on Space so mobile IME stays in sync
+    if (fullVal.length < (dev.wordStart || 0)) {
+      dev.wordStart = fullVal.length;
+      dev.typed = '';
+      updateDevWordDOM(dev.wordIndex);
+      updateDevCaret();
+      return;
+    }
+
+    // Skip accidental leading spaces so the code token never shifts off by 1 character
+    while ((dev.wordStart || 0) < fullVal.length && fullVal[dev.wordStart || 0] === ' ') {
+      dev.wordStart = (dev.wordStart || 0) + 1;
+    }
+
+    const val = fullVal.slice(dev.wordStart || 0);
+    const prev = dev.typed;
+
+    // Ignore no-op IME composition events from mobile keyboards
+    if (val === prev) return;
+
     const now = performance.now();
     const latency = now - dev.lastKeyTime;
     dev.lastKeyTime = now;
 
-    if (val.length < dev.typed.length) {
+    if (val.length < prev.length) {
       dev.typed = val;
       updateDevWordDOM(dev.wordIndex);
       updateDevCaret();
@@ -1913,10 +2019,12 @@
 
     const target = dev.words[dev.wordIndex] || '';
 
-    if (val.endsWith(' ')) {
-      const submitted = val.trimEnd();
+    const spaceIdx = val.indexOf(' ');
+    if (spaceIdx !== -1) {
+      const submitted = val.slice(0, spaceIdx);
       if (!submitted.length) {
-        inp.value = '';
+        dev.wordStart = (dev.wordStart || 0) + 1;
+        dev.typed = '';
         return;
       }
       SFX.click(true);
@@ -1931,51 +2039,61 @@
         dev.streak = 0;
         SFX.playMistakeVoice(dev.errorCount);
         if (dev.errorCount > ERROR_STOP_LIMIT) {
-          inp.value = '';
           finishDev({ abortedByErrors: true });
           return;
         }
       }
       updateDevWordDOM(dev.wordIndex);
       dev.wordIndex++;
+      dev.wordStart = (dev.wordStart || 0) + spaceIdx + 1;
       dev.typed = '';
-      inp.value = '';
       if (dev.wordIndex >= dev.words.length - 15) appendDevWords(40);
+      const remainder = fullVal.slice(dev.wordStart);
+      if (remainder && !remainder.includes(' ')) dev.typed = remainder;
       updateDevWordDOM(dev.wordIndex);
       updateDevCaret();
       updateDevHUD();
       return;
     }
 
-    const ch = val[val.length - 1];
-    const expected = target[val.length - 1];
-    dev.totalChars++;
-    if (expected && ch === expected) {
-      dev.correctChars++;
-      dev.streak++;
-      if (dev.streak > dev.maxStreak) dev.maxStreak = dev.streak;
-      SFX.click(false);
-      Store.recordKey(expected, true, latency);
-    } else {
-      dev.errorCount++;
-      dev.secErrors++;
-      dev.streak = 0;
-      SFX.playMistakeVoice(dev.errorCount);
-      const stage = $('dev-stage');
-      stage.classList.remove('shake');
-      void stage.offsetWidth;
-      stage.classList.add('shake');
-      if (expected) {
-        Store.recordKey(expected, false, latency);
-        const ek = expected.toLowerCase();
-        dev.runMissMap[ek] = (dev.runMissMap[ek] || 0) + 1;
-      }
-      if (dev.errorCount > ERROR_STOP_LIMIT) {
-        updateDevWordDOM(dev.wordIndex);
-        updateDevHUD();
-        inp.value = '';
-        finishDev({ abortedByErrors: true });
-        return;
+    if (val.length === prev.length) {
+      dev.typed = val;
+      updateDevWordDOM(dev.wordIndex);
+      updateDevCaret();
+      return;
+    }
+
+    const startPos = val.startsWith(prev) ? prev.length : Math.max(0, val.length - 1);
+    for (let pos = startPos; pos < val.length; pos++) {
+      const ch = val[pos];
+      const expected = target[pos];
+      dev.totalChars++;
+      if (expected && ch === expected) {
+        dev.correctChars++;
+        dev.streak++;
+        if (dev.streak > dev.maxStreak) dev.maxStreak = dev.streak;
+        SFX.click(false);
+        Store.recordKey(expected, true, latency);
+      } else {
+        dev.errorCount++;
+        dev.secErrors++;
+        dev.streak = 0;
+        SFX.playMistakeVoice(dev.errorCount);
+        const stage = $('dev-stage');
+        stage.classList.remove('shake');
+        void stage.offsetWidth;
+        stage.classList.add('shake');
+        if (expected) {
+          Store.recordKey(expected, false, latency);
+          const ek = expected.toLowerCase();
+          dev.runMissMap[ek] = (dev.runMissMap[ek] || 0) + 1;
+        }
+        if (dev.errorCount > ERROR_STOP_LIMIT) {
+          updateDevWordDOM(dev.wordIndex);
+          updateDevHUD();
+          finishDev({ abortedByErrors: true });
+          return;
+        }
       }
     }
 
@@ -2411,6 +2529,8 @@
         meteor.correctChars = 0;
         meteor.totalChars = 0;
         $('meteor-input').value = '';
+        meteor.prevInputLen = 0;
+        meteor.prevVal = '';
         updateMeteorHUD();
       } else if (lastRunOrigin === 'boss') {
         boss.errorCount = 0;
@@ -2420,6 +2540,8 @@
         boss.totalChars = 0;
         loadBossPreview();
         $('boss-input').value = '';
+        boss.prevInputLen = 0;
+        boss.prevVal = '';
         $('boss-input').disabled = true;
         $('boss-start-label').textContent = 'Fight';
         $('boss-word-display').innerHTML = '<span class="prompt-idle">Select a boss and press Fight to begin</span>';
