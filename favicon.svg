@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8eef9" />
+      <stop offset="32%" stop-color="#6b7386" />
+      <stop offset="56%" stop-color="#ffffff" />
+      <stop offset="78%" stop-color="#9bb8f5" />
+      <stop offset="100%" stop-color="#2c303a" />
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#262832" />
+      <stop offset="55%" stop-color="#0b0c10" />
+      <stop offset="100%" stop-color="#020204" />
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00d4ff" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer chrome bevel rim -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#rim)" />
+
+  <!-- Obsidian keycap body -->
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" fill="url(#cap)" />
+
+  <!-- Subtle top inner gloss -->
+  <rect x="9" y="7" width="46" height="19" rx="9" fill="url(#gloss)" />
+
+  <!-- Crisp bold K glyph (path so rendering is identical on every OS) -->
+  <g fill="none" stroke="#ffffff" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 15.5V40.5" />
+    <path d="M41.5 16.5L23.5 28.5L42.5 40.5" />
+  </g>
+
+  <!-- Signature KeyRush cyan LED bar -->
+  <rect x="21" y="48.5" width="22" height="3.6" rx="1.8" fill="url(#cyan)" />
+</svg>
