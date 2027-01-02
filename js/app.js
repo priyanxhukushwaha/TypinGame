@@ -2393,7 +2393,42 @@
     });
 
     // Results modal buttons
-    $('btn-close-results').addEventListener('click', closeResultsModal);
+    $('btn-close-results').addEventListener('click', () => {
+      closeResultsModal();
+      SFX.stopVoice();
+      if (lastRunOrigin === 'dev') {
+        resetDev();
+        focusDev();
+      } else if (lastRunOrigin === 'meteors') {
+        meteor.errorCount = 0;
+        meteor.items.forEach((m) => m.el.remove());
+        meteor.items = [];
+        meteor.lockedId = null;
+        meteor.score = 0;
+        meteor.wave = 1;
+        meteor.streak = 0;
+        meteor.lives = 5;
+        meteor.correctChars = 0;
+        meteor.totalChars = 0;
+        $('meteor-input').value = '';
+        updateMeteorHUD();
+      } else if (lastRunOrigin === 'boss') {
+        boss.errorCount = 0;
+        boss.running = false;
+        boss.streak = 0;
+        boss.correctChars = 0;
+        boss.totalChars = 0;
+        loadBossPreview();
+        $('boss-input').value = '';
+        $('boss-input').disabled = true;
+        $('boss-start-label').textContent = 'Fight';
+        $('boss-word-display').innerHTML = '<span class="prompt-idle">Select a boss and press Fight to begin</span>';
+        $('boss-next-preview').textContent = '';
+      } else {
+        resetSprint();
+        focusSprint();
+      }
+    });
     $('btn-res-practice').addEventListener('click', launchWeakKeyDrill);
     $('btn-res-lab').addEventListener('click', () => {
       closeResultsModal();
