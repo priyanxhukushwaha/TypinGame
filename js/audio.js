@@ -6,7 +6,7 @@ window.SoundEngine = (function () {
 
   // Custom mistake voice clips copied from D:\voice
   const mistakeVoices = [1, 2, 3, 4, 5].map((n) => {
-    const a = new Audio(`voice/voice-${n}.mp3`);
+    const a = new Audio(`assets/voice/voice-${n}.mp3`);
     a.preload = 'auto';
     a.volume = 0.9;
     return a;
