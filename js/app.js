@@ -210,6 +210,20 @@
     $('hud-xp-fill').style.width = `${info.pct.toFixed(1)}%`;
   }
 
+  function syncPillCollapsedWidth() {
+    const modeNav = $('mode-nav');
+    const labelEl = $('pill-active-label');
+    if (!modeNav || !labelEl) return;
+    const cs = getComputedStyle(modeNav);
+    const chromeX =
+      parseFloat(cs.paddingLeft) +
+      parseFloat(cs.paddingRight) +
+      parseFloat(cs.borderLeftWidth) +
+      parseFloat(cs.borderRightWidth);
+    const w = Math.ceil(labelEl.offsetWidth + chromeX);
+    if (w > 0) modeNav.style.setProperty('--pill-collapsed-w', `${w}px`);
+  }
+
   function updatePillLabel(mode) {
     const labelEl = $('pill-active-label');
     const activeBtn = document.querySelector(`.nav-tab[data-mode="${mode}"]`);
@@ -221,6 +235,7 @@
       void labelEl.offsetWidth;
       labelEl.classList.add('label-swap');
     }
+    syncPillCollapsedWidth();
   }
 
   function switchMode(mode) {
@@ -2459,9 +2474,13 @@
     resetSprint();
     renderBossSelector();
     requestAnimationFrame(() => {
+      syncPillCollapsedWidth();
       updateNavIndicator();
       updateScrollUI();
     });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(syncPillCollapsedWidth);
+    }
     setTimeout(() => {
       updateNavIndicator();
       focusSprint();

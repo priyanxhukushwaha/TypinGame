@@ -364,7 +364,7 @@ body.is-typing-focus .focus-dim:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 132px;
+  width: var(--pill-collapsed-w, 92px);
   height: 52px;
   padding: 6px;
   border-radius: 999px;
@@ -430,7 +430,7 @@ body.is-typing-focus .focus-dim:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  width: auto;
   height: 100%;
   padding: 0 18px;
   border-radius: 999px;
@@ -2920,7 +2920,7 @@ body.is-typing-focus .focus-dim:hover {
     padding: 16px 16px 56px;
   }
   .mode-nav.adaptive-pill {
-    width: 136px;
+    width: var(--pill-collapsed-w, 84px);
     height: 48px;
     padding: 5px;
     overflow: hidden;
